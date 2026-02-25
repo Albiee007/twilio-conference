@@ -19,6 +19,14 @@ router.post('/conference', (req: Request, res: Response) => {
 
   console.log(`[WEBHOOK /conference] Event=${StatusCallbackEvent} CallSid=${CallSid} ConferenceSid=${ConferenceSid} Muted=${Muted} From=${From}`);
 
+  // Ignore call-progress status callbacks (from phone number config) — they don't carry
+  // StatusCallbackEvent and are not conference events.
+  if (!StatusCallbackEvent) {
+    console.log(`[WEBHOOK /conference] Ignoring non-conference callback (CallStatus=${req.body.CallStatus || 'unknown'})`);
+    res.sendStatus(200);
+    return;
+  }
+
   // Track the conference SID — update whenever we see a new/different one
   // This handles the case where a redirect causes conference-end + new conference creation
   if (ConferenceSid && conferenceState.conferenceSid !== ConferenceSid) {

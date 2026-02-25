@@ -65,8 +65,6 @@ async function setup() {
   await client.incomingPhoneNumbers(incomingNumbers[0].sid).update({
     voiceUrl: `${baseUrl}/voice/incoming`,
     voiceMethod: 'POST',
-    statusCallback: `${baseUrl}/webhooks/conference`,
-    statusCallbackMethod: 'POST',
   });
   console.log(`         Phone ${phoneNumber} → ${baseUrl}/voice/incoming`);
 

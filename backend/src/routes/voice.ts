@@ -25,10 +25,25 @@ function getStreamUrl(): string {
   return config.baseUrl.replace(/^http/, 'ws') + '/media-stream';
 }
 
+const TRANSCRIPTION_NAME = 'live';
+
+/**
+ * Stops any existing Twilio transcription session on this call.
+ * Safe to call even if no session is active (Twilio treats it as a no-op).
+ */
+function stopTranscription(twiml: InstanceType<typeof VoiceResponse>): void {
+  if (config.transcriptionProvider === 'twilio') {
+    const stop = twiml.stop();
+    (stop as any).transcription({ name: TRANSCRIPTION_NAME });
+  }
+}
+
 /**
  * Adds transcription to TwiML based on the configured provider.
+ * Always stops any existing session first to prevent duplicate sessions
+ * (which can happen when a call is redirected for DTMF/hand-raise).
  *
- *  - 'twilio'   → <Start><Transcription> with webhook callback
+ *  - 'twilio'   → <Stop> old + <Start><Transcription> with webhook callback
  *  - 'deepgram'  → <Start><Stream> piped to Deepgram via WebSocket
  *  - 'none'      → no transcription
  */
@@ -36,8 +51,12 @@ function addTranscriptionToTwiml(twiml: InstanceType<typeof VoiceResponse>): voi
   const provider = config.transcriptionProvider;
 
   if (provider === 'twilio') {
+    // Stop any existing transcription to avoid duplicate sessions
+    stopTranscription(twiml);
+
     const start = twiml.start();
     (start as any).transcription({
+      name: TRANSCRIPTION_NAME,
       statusCallbackUrl: `${config.baseUrl}/webhooks/transcription`,
       statusCallbackMethod: 'POST',
       track: 'inbound_track',
@@ -209,6 +228,9 @@ router.post('/gather-hand-raise', (req: Request, res: Response) => {
   console.log(`[VOICE /gather-hand-raise] Full req.body keys: ${Object.keys(req.body).join(', ')}`);
 
   const twiml = new VoiceResponse();
+
+  // Stop the old transcription immediately on redirect (before Gather blocks)
+  stopTranscription(twiml);
 
   const gather = twiml.gather({
     input: ['dtmf'],
