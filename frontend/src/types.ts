@@ -27,6 +27,33 @@ export interface TranscriptEntry {
   isFinal: boolean;
 }
 
+export interface CIOperatorResult {
+  name: string;
+  operatorType: string;
+  predictedLabel: string | null;
+  predictedProbability: number | null;
+  labelProbabilities: Record<string, number> | null;
+  extractResults: any;
+  textGenerationResults: any;
+  utteranceResults: any[];
+}
+
+export interface CISentence {
+  mediaChannel: number;
+  sentenceIndex: number;
+  startTime: number;
+  endTime: number;
+  transcript: string;
+  confidence: number;
+}
+
+export interface CIResult {
+  transcriptSid: string;
+  timestamp: number;
+  operators: CIOperatorResult[];
+  sentences: CISentence[];
+}
+
 export interface ConferenceState {
   conferenceSid: string | null;
   conferenceName: string;
@@ -35,4 +62,5 @@ export interface ConferenceState {
   handRaiseQueue: string[];
   activityLog: ActivityEvent[];
   transcript: TranscriptEntry[];
+  ciResults: CIResult[];
 }

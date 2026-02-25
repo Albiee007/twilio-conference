@@ -20,6 +20,10 @@ export const config = {
   transcriptionProvider: (process.env.TRANSCRIPTION_PROVIDER || 'none') as 'twilio' | 'deepgram' | 'none',
   deepgramApiKey: process.env.DEEPGRAM_API_KEY || '',
 
+  // Conversational Intelligence
+  intelligenceEnabled: process.env.INTELLIGENCE_ENABLED === 'true',
+  intelligenceServiceSid: process.env.INTELLIGENCE_SERVICE_SID || '',
+
   conferenceName: 'MainRoom',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
 };

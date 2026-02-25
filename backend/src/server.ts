@@ -63,7 +63,7 @@ app.get('/health', (_req, res) => {
 io.on('connection', (socket) => {
   console.log(`[WS] Dashboard connected: ${socket.id}`);
 
-  // Send current state on connect (including transcript)
+  // Send current state on connect (including transcript + CI results)
   socket.emit('state', {
     conferenceSid: conferenceState.conferenceSid,
     conferenceName: conferenceState.conferenceName,
@@ -72,6 +72,7 @@ io.on('connection', (socket) => {
     handRaiseQueue: conferenceState.handRaiseQueue,
     activityLog: conferenceState.activityLog,
     transcript: conferenceState.transcript,
+    ciResults: conferenceState.ciResults,
   });
 
   socket.on('disconnect', () => {
@@ -88,7 +89,17 @@ server.listen(config.port, () => {
   console.log(`\n  Twilio Conference Backend running on port ${config.port}`);
   console.log(`  Base URL: ${config.baseUrl}`);
   console.log(`  Dashboard CORS: ${config.corsOrigin}`);
-  console.log(`  Transcription: ${providerLabel}\n`);
+  console.log(`  Transcription: ${providerLabel}`);
+  if (config.intelligenceEnabled) {
+    if (config.intelligenceServiceSid) {
+      console.log(`  Intelligence: ENABLED (Service: ${config.intelligenceServiceSid})`);
+    } else {
+      console.log(`  Intelligence: ENABLED — WARNING: INTELLIGENCE_SERVICE_SID not set. Run "npx ts-node src/setup.ts".`);
+    }
+  } else {
+    console.log(`  Intelligence: DISABLED`);
+  }
+  console.log('');
   console.log(`  Webhook endpoints:`);
   console.log(`    POST ${config.baseUrl}/voice/incoming   — Participant inbound call`);
   console.log(`    POST ${config.baseUrl}/voice/host       — Host inbound call`);
@@ -99,6 +110,9 @@ server.listen(config.port, () => {
   }
   if (config.transcriptionProvider === 'deepgram') {
     console.log(`    WSS  ${config.baseUrl.replace(/^http/, 'ws')}/media-stream — Deepgram audio stream`);
+  }
+  if (config.intelligenceEnabled && config.intelligenceServiceSid) {
+    console.log(`    POST ${config.baseUrl}/webhooks/intelligence — CI completion callback`);
   }
   console.log('');
 });

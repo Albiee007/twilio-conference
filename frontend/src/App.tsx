@@ -5,7 +5,8 @@ import HandRaiseQueue from './components/HandRaiseQueue';
 import ConferenceControls from './components/ConferenceControls';
 import ActivityLog from './components/ActivityLog';
 import LiveTranscript from './components/LiveTranscript';
-import type { Participant, ActivityEvent, TranscriptEntry } from './types';
+import IntelligencePanel from './components/IntelligencePanel';
+import type { Participant, ActivityEvent, TranscriptEntry, CIResult } from './types';
 
 export default function App() {
   const [conferenceSid, setConferenceSid] = useState<string | null>(null);
@@ -15,6 +16,7 @@ export default function App() {
   const [activityLog, setActivityLog] = useState<ActivityEvent[]>([]);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [interimLine, setInterimLine] = useState<TranscriptEntry | null>(null);
+  const [ciResults, setCIResults] = useState<CIResult[]>([]);
   const [now, setNow] = useState(Date.now());
 
   // Tick every second for timers
@@ -31,6 +33,7 @@ export default function App() {
     handRaiseQueue: string[];
     activityLog: ActivityEvent[];
     transcript?: TranscriptEntry[];
+    ciResults?: CIResult[];
   }) => {
     setConferenceSid(state.conferenceSid);
     setStartTime(state.startTime);
@@ -39,6 +42,9 @@ export default function App() {
     setActivityLog(state.activityLog);
     if (state.transcript) {
       setTranscript(state.transcript);
+    }
+    if (state.ciResults) {
+      setCIResults(state.ciResults);
     }
   }, []);
 
@@ -131,6 +137,10 @@ export default function App() {
     }
   }, []);
 
+  const onCIResult = useCallback((result: CIResult) => {
+    setCIResults(prev => [...prev, result]);
+  }, []);
+
   useConferenceSocket({
     onState,
     onParticipantJoined,
@@ -144,6 +154,7 @@ export default function App() {
     onConferenceEnded,
     onActivity,
     onTranscript,
+    onCIResult,
   });
 
   return (
@@ -181,6 +192,9 @@ export default function App() {
           <ParticipantList participants={participants} now={now} />
           <HandRaiseQueue queue={handRaiseQueue} participants={participants} />
           <LiveTranscript transcript={transcript} interimLine={interimLine} />
+          {ciResults.length > 0 && (
+            <IntelligencePanel ciResults={ciResults} />
+          )}
         </div>
 
         {/* Right column — Controls + Activity */}

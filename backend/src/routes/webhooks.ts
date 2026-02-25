@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
-import { conferenceState, addParticipant, removeParticipant, addActivity, addTranscript, redirectingCallSids } from '../state';
+import { config, twilioClient } from '../config';
+import { conferenceState, addParticipant, removeParticipant, addActivity, addTranscript, addCIResult, redirectingCallSids } from '../state';
+import type { CIResult } from '../state';
 import { broadcast } from '../websocket';
 
 const router = Router();
@@ -178,6 +180,68 @@ router.post('/transcription', (req: Request, res: Response) => {
     }
   } else if (TranscriptionEvent) {
     console.log(`[WEBHOOK /transcription] Non-content event: ${TranscriptionEvent}`);
+  }
+
+  res.sendStatus(200);
+});
+
+/**
+ * POST /webhooks/intelligence
+ * Twilio Conversational Intelligence webhook.
+ * Fires when CI finishes processing a transcript (all operators complete).
+ */
+router.post('/intelligence', async (req: Request, res: Response) => {
+  const transcriptSid = req.body.transcript_sid || req.body.TranscriptSid;
+  const status = req.body.status || req.body.TranscriptStatus;
+
+  console.log(`[WEBHOOK /intelligence] TranscriptSid=${transcriptSid} Status=${status}`);
+
+  if (status !== 'completed') {
+    console.log(`[WEBHOOK /intelligence] Ignoring non-completed status: ${status}`);
+    res.sendStatus(200);
+    return;
+  }
+
+  try {
+    // Fetch operator results
+    const operatorResults = await twilioClient.intelligence.v2
+      .transcripts(transcriptSid)
+      .operatorResults.list();
+
+    // Fetch CI sentences (full transcript with timestamps)
+    const sentences = await twilioClient.intelligence.v2
+      .transcripts(transcriptSid)
+      .sentences.list();
+
+    const ciResult: CIResult = {
+      transcriptSid,
+      timestamp: Date.now(),
+      operators: operatorResults.map((op: any) => ({
+        name: op.name || op.operatorSid,
+        operatorType: op.operatorType || 'unknown',
+        predictedLabel: op.predictedLabel || null,
+        predictedProbability: op.predictedProbability ?? null,
+        labelProbabilities: op.labelProbabilities || null,
+        extractResults: op.extractResults || null,
+        textGenerationResults: op.textGenerationResults || null,
+        utteranceResults: op.utteranceResults || [],
+      })),
+      sentences: sentences.map((s: any) => ({
+        mediaChannel: s.mediaChannel ?? 0,
+        sentenceIndex: s.sentenceIndex ?? 0,
+        startTime: s.startTime ?? 0,
+        endTime: s.endTime ?? 0,
+        transcript: s.transcript || '',
+        confidence: s.confidence ?? 0,
+      })),
+    };
+
+    addCIResult(ciResult);
+    broadcast('ci_result', ciResult);
+
+    console.log(`[WEBHOOK /intelligence] Processed ${operatorResults.length} operator results, ${sentences.length} sentences`);
+  } catch (err: any) {
+    console.error(`[WEBHOOK /intelligence] Error fetching results:`, err.message || err);
   }
 
   res.sendStatus(200);

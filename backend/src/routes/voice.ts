@@ -55,14 +55,18 @@ function addTranscriptionToTwiml(twiml: InstanceType<typeof VoiceResponse>): voi
     stopTranscription(twiml);
 
     const start = twiml.start();
-    (start as any).transcription({
+    const transcriptionAttrs: Record<string, any> = {
       name: TRANSCRIPTION_NAME,
       statusCallbackUrl: `${config.baseUrl}/webhooks/transcription`,
       statusCallbackMethod: 'POST',
       track: 'inbound_track',
-      // partialResults sends interim transcript lines
       partialResults: true,
-    });
+    };
+    // Attach Conversational Intelligence if enabled
+    if (config.intelligenceEnabled && config.intelligenceServiceSid) {
+      transcriptionAttrs.intelligenceService = config.intelligenceServiceSid;
+    }
+    (start as any).transcription(transcriptionAttrs);
   } else if (provider === 'deepgram' && config.deepgramApiKey) {
     const start = twiml.start();
     start.stream({ url: getStreamUrl() });

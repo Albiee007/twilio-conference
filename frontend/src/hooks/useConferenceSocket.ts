@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { ConferenceState, Participant, ActivityEvent, TranscriptEntry } from '../types';
+import { ConferenceState, Participant, ActivityEvent, TranscriptEntry, CIResult } from '../types';
 
 const SOCKET_URL = 'http://localhost:3001';
 
@@ -17,6 +17,7 @@ interface Handlers {
   onConferenceEnded: () => void;
   onActivity: (event: ActivityEvent) => void;
   onTranscript: (entry: TranscriptEntry) => void;
+  onCIResult: (result: CIResult) => void;
 }
 
 export function useConferenceSocket(handlers: Handlers) {
@@ -78,6 +79,11 @@ export function useConferenceSocket(handlers: Handlers) {
     // Real-time transcript events
     socket.on('transcript', (entry: TranscriptEntry) => {
       handlers.onTranscript(entry);
+    });
+
+    // Conversational Intelligence results
+    socket.on('ci_result', (result: CIResult) => {
+      handlers.onCIResult(result);
     });
 
     return () => {

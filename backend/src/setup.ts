@@ -29,13 +29,18 @@ if (!accountSid || !authToken || !phoneNumber || !baseUrl) {
 
 const client = twilio(accountSid, authToken);
 
+const intelligenceEnabled = process.env.INTELLIGENCE_ENABLED === 'true';
+const existingServiceSid = process.env.INTELLIGENCE_SERVICE_SID || '';
+const totalSteps = intelligenceEnabled ? 4 : 3;
+
 async function setup() {
   console.log('\n  Twilio Conference — Setup\n');
   console.log(`  Base URL: ${baseUrl}`);
-  console.log(`  Phone:    ${phoneNumber}\n`);
+  console.log(`  Phone:    ${phoneNumber}`);
+  console.log(`  Intelligence: ${intelligenceEnabled ? 'ENABLED' : 'DISABLED'}\n`);
 
   // 1. Create TwiML App
-  console.log('  [1/3] Creating TwiML App...');
+  console.log(`  [1/${totalSteps}] Creating TwiML App...`);
   const twimlApp = await client.applications.create({
     friendlyName: 'Conference Host App',
     voiceUrl: `${baseUrl}/voice/host`,
@@ -44,7 +49,7 @@ async function setup() {
   console.log(`         TwiML App SID: ${twimlApp.sid}`);
 
   // 2. Create API Key
-  console.log('  [2/3] Creating API Key...');
+  console.log(`  [2/${totalSteps}] Creating API Key...`);
   const apiKey = await client.newKeys.create({
     friendlyName: 'Conference Dashboard Key',
   });
@@ -52,7 +57,7 @@ async function setup() {
   console.log(`         API Secret:     ${apiKey.secret}`);
 
   // 3. Configure phone number webhook
-  console.log('  [3/3] Configuring phone number webhook...');
+  console.log(`  [3/${totalSteps}] Configuring phone number webhook...`);
   const incomingNumbers = await client.incomingPhoneNumbers.list({
     phoneNumber: phoneNumber,
   });
@@ -68,12 +73,90 @@ async function setup() {
   });
   console.log(`         Phone ${phoneNumber} → ${baseUrl}/voice/incoming`);
 
+  // 4. Conversational Intelligence (conditional)
+  let ciServiceSid = '';
+  if (intelligenceEnabled) {
+    console.log(`  [4/${totalSteps}] Setting up Conversational Intelligence...`);
+
+    // Try to reuse existing service
+    let ciService: any = null;
+
+    if (existingServiceSid) {
+      try {
+        ciService = await client.intelligence.v2.services(existingServiceSid).fetch();
+        console.log(`         Reusing existing service: ${ciService.sid}`);
+      } catch {
+        console.log(`         Existing SID ${existingServiceSid} not found, creating new...`);
+      }
+    }
+
+    if (!ciService) {
+      // Check if a service with our uniqueName already exists
+      const existing = await client.intelligence.v2.services.list();
+      ciService = existing.find((s: any) => s.uniqueName === 'conference-ci');
+
+      if (ciService) {
+        console.log(`         Found existing service "conference-ci": ${ciService.sid}`);
+        // Update webhook URL in case BASE_URL changed
+        await client.intelligence.v2.services(ciService.sid).update({
+          webhookUrl: `${baseUrl}/webhooks/intelligence`,
+          webhookHttpMethod: 'POST',
+        });
+        console.log(`         Updated webhook URL`);
+      } else {
+        ciService = await client.intelligence.v2.services.create({
+          uniqueName: 'conference-ci',
+          friendlyName: 'Conference Call Intelligence',
+          autoTranscribe: false,
+          webhookUrl: `${baseUrl}/webhooks/intelligence`,
+          webhookHttpMethod: 'POST',
+          languageCode: 'en-US',
+        });
+        console.log(`         Created new service: ${ciService.sid}`);
+      }
+    }
+
+    ciServiceSid = ciService.sid;
+
+    // Attach all prebuilt operators
+    console.log('         Attaching prebuilt operators...');
+    try {
+      const operators = await client.intelligence.v2.prebuiltOperators.list();
+      let attached = 0;
+      for (const op of operators) {
+        try {
+          await (client.intelligence.v2 as any)
+            .services(ciServiceSid)
+            .operators(op.sid)
+            .create();
+          attached++;
+          console.log(`           ✓ ${op.friendlyName || op.sid}`);
+        } catch (err: any) {
+          // Already attached or incompatible — skip
+          if (err.code === 45601 || err.status === 409) {
+            console.log(`           ~ ${op.friendlyName || op.sid} (already attached)`);
+            attached++;
+          } else {
+            console.log(`           ✗ ${op.friendlyName || op.sid}: ${err.message}`);
+          }
+        }
+      }
+      console.log(`         ${attached}/${operators.length} operators attached`);
+    } catch (err: any) {
+      console.warn(`         WARNING: Could not list/attach operators: ${err.message}`);
+      console.warn('         CI service created but operators may need manual setup.');
+    }
+  }
+
   // Print .env values
   console.log('\n  ──────────────────────────────────────────');
   console.log('  Update your .env with these values:\n');
   console.log(`  TWILIO_TWIML_APP_SID=${twimlApp.sid}`);
   console.log(`  TWILIO_API_KEY=${apiKey.sid}`);
   console.log(`  TWILIO_API_SECRET=${apiKey.secret}`);
+  if (ciServiceSid) {
+    console.log(`  INTELLIGENCE_SERVICE_SID=${ciServiceSid}`);
+  }
   console.log('\n  ──────────────────────────────────────────\n');
   console.log('  Done! Restart your backend server to pick up the changes.\n');
 }

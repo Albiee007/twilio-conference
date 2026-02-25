@@ -27,6 +27,33 @@ export interface TranscriptEntry {
   isFinal: boolean;
 }
 
+export interface CIOperatorResult {
+  name: string;
+  operatorType: string;
+  predictedLabel: string | null;
+  predictedProbability: number | null;
+  labelProbabilities: Record<string, number> | null;
+  extractResults: any;
+  textGenerationResults: any;
+  utteranceResults: any[];
+}
+
+export interface CISentence {
+  mediaChannel: number;
+  sentenceIndex: number;
+  startTime: number;
+  endTime: number;
+  transcript: string;
+  confidence: number;
+}
+
+export interface CIResult {
+  transcriptSid: string;
+  timestamp: number;
+  operators: CIOperatorResult[];
+  sentences: CISentence[];
+}
+
 export interface ConferenceState {
   conferenceSid: string | null;
   conferenceName: string;
@@ -36,6 +63,7 @@ export interface ConferenceState {
   hostCallSid: string | null;
   activityLog: ActivityEvent[];
   transcript: TranscriptEntry[];
+  ciResults: CIResult[];
   participantCounter: number;
   eventCounter: number;
   transcriptCounter: number;
@@ -50,6 +78,7 @@ export const conferenceState: ConferenceState = {
   hostCallSid: null,
   activityLog: [],
   transcript: [],
+  ciResults: [],
   participantCounter: 0,
   eventCounter: 0,
   transcriptCounter: 0,
@@ -131,6 +160,13 @@ export function addTranscript(callSid: string, text: string, isFinal: boolean): 
   return entry;
 }
 
+export function addCIResult(result: CIResult): void {
+  conferenceState.ciResults.push(result);
+  if (conferenceState.ciResults.length > 50) {
+    conferenceState.ciResults = conferenceState.ciResults.slice(-50);
+  }
+}
+
 export function addActivity(type: string, callSid: string, detail?: string): ActivityEvent {
   const participant = conferenceState.participants[callSid];
   conferenceState.eventCounter++;
@@ -159,6 +195,7 @@ export function resetState(): void {
   conferenceState.hostCallSid = null;
   conferenceState.activityLog = [];
   conferenceState.transcript = [];
+  conferenceState.ciResults = [];
   conferenceState.participantCounter = 0;
   conferenceState.eventCounter = 0;
   conferenceState.transcriptCounter = 0;

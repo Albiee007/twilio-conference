@@ -22,7 +22,16 @@ router.get('/state', (_req: Request, res: Response) => {
     hostCallSid: conferenceState.hostCallSid,
     activityLog: conferenceState.activityLog,
     transcript: conferenceState.transcript,
+    ciResults: conferenceState.ciResults,
   });
+});
+
+/**
+ * GET /api/ci-results
+ * Returns all stored CI analysis results.
+ */
+router.get('/ci-results', (_req: Request, res: Response) => {
+  res.json({ ciResults: conferenceState.ciResults });
 });
 
 /**
